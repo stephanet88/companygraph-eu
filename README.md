@@ -1,5 +1,7 @@
 # CompanyGraph EU
 
+[![CompanyGraph EU MCP server](https://glama.ai/mcp/servers/stephanet88/companygraph-eu/badges/score.svg)](https://glama.ai/mcp/servers/stephanet88/companygraph-eu)
+
 Zero-dependency **EU Company Registry, BODACC Insolvency, EU VIES VAT & GLEIF LEI** CLI and **Model Context Protocol (MCP)** server with deterministic provenance hashes and local change-watch diffing.
 
 Built strictly over **official open European registries** (no login scraping, no paid API key required for local use).
