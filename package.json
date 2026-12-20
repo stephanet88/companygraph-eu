@@ -1,0 +1,38 @@
+{
+  "name": "companygraph-eu",
+  "version": "0.1.0",
+  "description": "Zero-dependency EU Company Registry, BODACC Insolvency, VIES VAT & GLEIF LEI CLI and MCP server with local change-watch diffing",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "companygraph": "./bin/companygraph.js",
+    "companygraph-mcp": "./bin/companygraph-mcp.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/live-smoke.js",
+    "mcp": "node bin/companygraph-mcp.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stephanet88/companygraph-eu.git"
+  },
+  "homepage": "https://github.com/stephanet88/companygraph-eu",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "eu-company-registry",
+    "sirene",
+    "bodacc",
+    "vies",
+    "vat-validation",
+    "gleif",
+    "lei",
+    "kyb",
+    "open-data",
+    "europe"
+  ]
+}
