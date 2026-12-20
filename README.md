@@ -19,24 +19,24 @@ Every normalized response includes a `provenance` block (`source`, `source_url`,
 
 ## Quick Start (Zero Dependencies, Node.js >= 20)
 
-Run directly via GitHub with `npx` (no API key or account required):
+Run directly with `npx` (no API key or account required):
 
 ```bash
 # Search French SIRENE/RNE companies
-npx -y github:stephanet88/companygraph-eu search "Airbus" --limit 3
+npx -y companygraph-eu search "Airbus" --limit 3
 
 # Resolve unified dossier (SIRENE + BODACC + EU VIES VAT + GLEIF LEI)
-npx -y github:stephanet88/companygraph-eu company 383474814
+npx -y companygraph-eu company 383474814
 
 # Validate any EU VAT number across all 27 member states
-npx -y github:stephanet88/companygraph-eu vat FR89383474814
+npx -y companygraph-eu vat FR89383474814
 
 # Check BODACC filings & insolvency proceedings
-npx -y github:stephanet88/companygraph-eu insolvency 383474814 --limit 5
+npx -y companygraph-eu insolvency 383474814 --limit 5
 
 # Snapshot a company and track officer, address, VAT, and insolvency diffs
-npx -y github:stephanet88/companygraph-eu watch 383474814
-npx -y github:stephanet88/companygraph-eu changes
+npx -y companygraph-eu watch 383474814
+npx -y companygraph-eu changes
 ```
 
 ## MCP Server Setup (Claude Desktop / Cursor / Windsurf)
@@ -48,7 +48,7 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
   "mcpServers": {
     "companygraph-eu": {
       "command": "npx",
-      "args": ["-y", "github:stephanet88/companygraph-eu", "mcp"]
+      "args": ["-y", "companygraph-eu", "mcp"]
     }
   }
 }
