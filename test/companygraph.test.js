@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -403,4 +403,16 @@ test("searchCompanies ALL fans out across FR, NO, FI, CZ with graceful degradati
   assert.equal(res.results.length, 3);
   assert.equal(res.degraded_sources.length, 1);
   assert.equal(res.degraded_sources[0].country, "FI");
+});
+
+test("package.json, server.json and the code agree on name and version", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const pkg = JSON.parse(read("../package.json"));
+  const server = JSON.parse(read("../server.json"));
+  assert.equal(server.name, pkg.mcpName);
+  assert.equal(server.version, pkg.version);
+  assert.equal(server.packages[0].version, pkg.version);
+  for (const file of ["../bin/companygraph.js", "../src/mcp.js", "../src/sources.js"]) {
+    assert.ok(read(file).includes(pkg.version), file);
+  }
 });

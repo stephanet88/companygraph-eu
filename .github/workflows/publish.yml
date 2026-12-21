@@ -24,3 +24,18 @@ jobs:
       - name: Tag matches package.json version
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm publish --access public --provenance --loglevel verbose
+
+  registry:
+    # Lists the npm version above in the official MCP registry (GitHub OIDC, no token stored).
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mcp-publisher (pinned)
+        run: |
+          curl -sSfL -o p.tgz https://github.com/modelcontextprotocol/registry/releases/download/v1.8.41/mcp-publisher_linux_amd64.tar.gz
+          echo "19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821  p.tgz" | sha256sum -c
+          tar xzf p.tgz mcp-publisher
+      - run: ./mcp-publisher wait-for-npm
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

@@ -16,7 +16,7 @@ import {
 } from "./normalize.js";
 
 const DEFAULT_TIMEOUT_MS = 12000;
-const USER_AGENT = "companygraph-eu/0.2.0 (+https://github.com/stephanet88/companygraph-eu)";
+const USER_AGENT = "companygraph-eu/0.2.1 (+https://github.com/stephanet88/companygraph-eu)";
 
 async function fetchJson(
   url,
