@@ -1,0 +1,80 @@
+{
+  "name": "CompanyGraph EU: Official EU Company KYB, VAT & BODACC Insolvency Enrichment",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "companygraph-kyb",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook (SIREN / EU VAT)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://recherche-entreprises.api.gouv.fr/search?q={{ encodeURIComponent($json.body.siren || $json.body.query || '383474814') }}&per_page=1",
+        "options": { "timeout": 12000 }
+      },
+      "id": "sirene-lookup",
+      "name": "INSEE SIRENE / RNE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 180]
+    },
+    {
+      "parameters": {
+        "url": "=https://bodacc-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/annonces-commerciales/records?limit=5&order_by=dateparution%20desc&where=registre%20like%20%22{{ $json.body.siren || '383474814' }}%22",
+        "options": { "timeout": 12000 }
+      },
+      "id": "bodacc-lookup",
+      "name": "BODACC Insolvency Notices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "url": "=https://ec.europa.eu/taxation_customs/vies/rest-api/ms/{{ ($json.body.vat || 'FR89383474814').slice(0,2).toUpperCase() }}/vat/{{ ($json.body.vat || 'FR89383474814').slice(2) }}",
+        "options": { "timeout": 12000 }
+      },
+      "id": "vies-vat-lookup",
+      "name": "EU Commission VIES VAT",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 420]
+    },
+    {
+      "parameters": {
+        "jsCode": "const sirene = $('INSEE SIRENE / RNE').first().json.results?.[0] || null;\nconst bodacc = $('BODACC Insolvency Notices').first().json.results || [];\nconst vies = $('EU Commission VIES VAT').first().json || null;\nconst insolvRe = /proc[eé]dure|liquidation|redressement|sauvegarde|faillite/i;\nconst insolvencyNotices = bodacc.filter(r => insolvRe.test(`${r.familleavis_lib || ''} ${r.typeavis_lib || ''} ${r.jugement || ''}`));\nreturn [{\n  json: {\n    canonical_id: sirene?.siren ? `eu:FR:${sirene.siren}` : null,\n    legal_name: sirene?.nom_complet || vies?.name || null,\n    status: sirene?.etat_administratif === 'A' ? 'active' : sirene?.etat_administratif || 'unknown',\n    officers_count: (sirene?.dirigeants || []).length,\n    vat_valid: Boolean(vies?.isValid),\n    insolvency_flag: insolvencyNotices.length > 0,\n    insolvency_count: insolvencyNotices.length,\n    sources: ['recherche-entreprises.api.gouv.fr', 'bodacc-datadila.opendatasoft.com', 'ec.europa.eu/taxation_customs/vies'],\n    fetched_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "merge-kyb",
+      "name": "Normalize KYB Dossier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 300]
+    }
+  ],
+  "connections": {
+    "Webhook (SIREN / EU VAT)": {
+      "main": [
+        [
+          { "node": "INSEE SIRENE / RNE", "type": "main", "index": 0 },
+          { "node": "BODACC Insolvency Notices", "type": "main", "index": 0 },
+          { "node": "EU Commission VIES VAT", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "INSEE SIRENE / RNE": { "main": [[{ "node": "Normalize KYB Dossier", "type": "main", "index": 0 }]] },
+    "BODACC Insolvency Notices": { "main": [[{ "node": "Normalize KYB Dossier", "type": "main", "index": 0 }]] },
+    "EU Commission VIES VAT": { "main": [[{ "node": "Normalize KYB Dossier", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "source": "https://github.com/stephanet88/companygraph-eu"
+  }
+}

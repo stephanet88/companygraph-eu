@@ -74,6 +74,10 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 6. `watch_company(identifier)`: Snapshot canonical profile + SHA-256 baseline hash locally.
 7. `list_changes(identifier?, refresh?)`: Re-fetch watched companies and emit deterministic diff events (`company.name_changed`, `company.status_changed`, `company.address_changed`, `officer.added`, `officer.removed`, `insolvency.filed`, `filing.published`, `vat.status_changed`).
 
+## n8n Workflow Template (Ready to Import)
+
+Import [`examples/n8n-eu-kyb-vat-insolvency.json`](./examples/n8n-eu-kyb-vat-insolvency.json) directly into n8n for a zero-API-key webhook that fans out in parallel across INSEE SIRENE/RNE, BODACC insolvency notices, and EU VIES VAT into one normalized KYB JSON dossier.
+
 ## Local Open Source vs Hosted Managed API + 24/7 Webhooks
 
 OpenCorporates entry API starts at GBP 225/month for 500 calls/month. CompanyGraph EU's open-source local MCP is free forever under MIT.
