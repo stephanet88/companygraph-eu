@@ -1,6 +1,6 @@
 name: Publish
 
-# Push a tag like v0.1.2 to publish that version.
+# Push a tag like v0.2.0 to publish that version.
 # Uses npm trusted publishing (OIDC), matching onchain-stocks-mcp (no token stored).
 on:
   push:
@@ -18,9 +18,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           registry-url: https://registry.npmjs.org
       - run: npm test
       - name: Tag matches package.json version
-        run: test "v$(node -p 'require(\"./package.json\").version')" = "$GITHUB_REF_NAME"
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
       - run: npm publish --access public --provenance --loglevel verbose
