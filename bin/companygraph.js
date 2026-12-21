@@ -3,29 +3,33 @@ import {
   getBodacc,
   getCompanyProfile,
   lookupGleifLei,
-  searchSirene,
+  searchCompanies,
   validateViesVat,
 } from "../src/sources.js";
 import { checkWatchChanges, watchCompany } from "../src/watch.js";
 import { startStdioServer } from "../src/mcp.js";
 
-const HELP = `companygraph-eu v0.1.0 - Official EU Company Registry, BODACC Insolvency, VIES VAT & GLEIF LEI CLI + MCP
+const HELP = `companygraph-eu v0.2.0 - Official European Company Registries (FR, NO, FI, CZ), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI CLI + MCP
 
 Usage:
-  companygraph search <query> [--limit N] [--page N]
-  companygraph company <siren|siret|vat|lei|name>
+  companygraph search <query> [--country FR|NO|FI|CZ|ALL] [--limit N] [--page N]
+  companygraph company <identifier> [--country FR|NO|FI|CZ]
   companygraph insolvency <siren|name> [--limit N] [--insolvency-only]
   companygraph vat <EU_VAT_NUMBER>
   companygraph lei <lei|siren|name> [--limit N]
-  companygraph watch <siren|vat|lei|name>
-  companygraph changes [canonical_id|siren] [--no-refresh]
+  companygraph watch <identifier>
+  companygraph changes [canonical_id|id] [--no-refresh]
   companygraph mcp                         Start stdio MCP server (JSON-RPC 2.0)
 
 Examples:
-  companygraph search "Airbus" --limit 3
-  companygraph company 383474814
-  companygraph vat FR82383474814
-  companygraph insolvency 383474814 --limit 5
+  companygraph search "Airbus" --country FR --limit 3
+  companygraph search "Equinor" --country NO --limit 2
+  companygraph search "Nokia" --country FI --limit 2
+  companygraph search "Alza.cz" --country CZ --limit 2
+  companygraph company NO:923609016
+  companygraph company 0112038-9
+  companygraph company CZ:27082440
+  companygraph vat FR89383474814
   companygraph watch 383474814
   companygraph changes
 
@@ -56,7 +60,15 @@ function parseFlags(args) {
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
-  if (!cmd || cmd === "-h" || cmd === "--help" || cmd === "help") {
+  if (!cmd) {
+    if (!process.stdin.isTTY) {
+      startStdioServer();
+      return;
+    }
+    process.stdout.write(HELP);
+    return;
+  }
+  if (cmd === "-h" || cmd === "--help" || cmd === "help") {
     process.stdout.write(HELP);
     return;
   }
@@ -71,14 +83,18 @@ async function main() {
 
   switch (cmd) {
     case "search":
-      result = await searchSirene({
+      result = await searchCompanies({
         query: target,
+        country: flags.country || "FR",
         perPage: flags.limit ? Number(flags.limit) : 5,
         page: flags.page ? Number(flags.page) : 1,
       });
       break;
     case "company":
-      result = await getCompanyProfile({ identifier: target });
+      result = await getCompanyProfile({
+        identifier: target,
+        country: flags.country || null,
+      });
       break;
     case "insolvency":
       result = await getBodacc({

@@ -1,27 +1,40 @@
 import {
   isLei,
+  normalizeAresCompany,
   normalizeBodaccRecord,
+  normalizeBrregCompany,
   normalizeGleifRecord,
+  normalizePrhCompany,
   normalizeSireneCompany,
   normalizeViesResult,
+  parseCountryPrefixedId,
+  parseCzechIco,
+  parseFinnishBusinessId,
+  parseNorwegianOrgNr,
   parseSiren,
   parseVat,
 } from "./normalize.js";
 
 const DEFAULT_TIMEOUT_MS = 12000;
-const USER_AGENT = "companygraph-eu/0.1.0 (+https://github.com/stephanet88/companygraph-eu)";
+const USER_AGENT = "companygraph-eu/0.2.0 (+https://github.com/stephanet88/companygraph-eu)";
 
-async function fetchJson(url, { fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+async function fetchJson(
+  url,
+  { fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, method = "GET", body = null } = {}
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(url, {
-      headers: {
-        Accept: "application/json",
-        "User-Agent": USER_AGENT,
-      },
-      signal: controller.signal,
-    });
+    const headers = {
+      Accept: "application/json",
+      "User-Agent": USER_AGENT,
+    };
+    const init = { method, headers, signal: controller.signal };
+    if (body !== null) {
+      headers["Content-Type"] = "application/json";
+      init.body = typeof body === "string" ? body : JSON.stringify(body);
+    }
+    const res = await fetchImpl(url, init);
     const text = await res.text();
     let json = null;
     try {
@@ -65,6 +78,178 @@ export async function searchSirene({ query, page = 1, perPage = 5, fetchImpl } =
   };
 }
 
+export async function searchBrreg({ query, page = 1, perPage = 5, fetchImpl } = {}) {
+  if (!query || !String(query).trim()) {
+    throw new Error("query is required");
+  }
+  const clean = String(query).trim();
+  const safeLimit = Math.min(Math.max(Number(perPage) || 5, 1), 25);
+  const safePage = Math.max(Number(page) || 1, 1);
+  const orgNr = parseNorwegianOrgNr(clean);
+  const fetchedAt = new Date().toISOString();
+
+  if (orgNr) {
+    const url = `https://data.brreg.no/enhetsregisteret/api/enheter/${orgNr}`;
+    const payload = await fetchJson(url, { fetchImpl });
+    const rec = payload?.organisasjonsnummer ? normalizeBrregCompany(payload, fetchedAt, url) : null;
+    return {
+      query: clean,
+      country: "NO",
+      total_results: rec ? 1 : 0,
+      page: 1,
+      per_page: safeLimit,
+      results: rec ? [rec] : [],
+    };
+  }
+
+  const params = new URLSearchParams({
+    navn: clean,
+    size: String(safeLimit),
+    page: String(safePage - 1),
+  });
+  const url = `https://data.brreg.no/enhetsregisteret/api/enheter?${params.toString()}`;
+  const payload = await fetchJson(url, { fetchImpl });
+  const items = Array.isArray(payload?._embedded?.enheter) ? payload._embedded.enheter : [];
+  const results = items.map((r) => normalizeBrregCompany(r, fetchedAt, url));
+  return {
+    query: clean,
+    country: "NO",
+    total_results: Number(payload?.page?.totalElements || results.length),
+    page: safePage,
+    per_page: safeLimit,
+    results,
+  };
+}
+
+export async function searchPrh({ query, page = 1, perPage = 5, fetchImpl } = {}) {
+  if (!query || !String(query).trim()) {
+    throw new Error("query is required");
+  }
+  const clean = String(query).trim();
+  const safeLimit = Math.min(Math.max(Number(perPage) || 5, 1), 25);
+  const safePage = Math.max(Number(page) || 1, 1);
+  const businessId = parseFinnishBusinessId(clean);
+  const params = new URLSearchParams();
+  if (businessId) {
+    params.set("businessId", businessId);
+  } else {
+    params.set("name", clean);
+    params.set("page", String(safePage));
+  }
+  const url = `https://avoindata.prh.fi/opendata-ytj-api/v3/companies?${params.toString()}`;
+  const fetchedAt = new Date().toISOString();
+  const payload = await fetchJson(url, { fetchImpl });
+  const rawList = Array.isArray(payload.companies) ? payload.companies.slice(0, safeLimit) : [];
+  const results = rawList.map((r) => normalizePrhCompany(r, fetchedAt, url));
+  return {
+    query: clean,
+    country: "FI",
+    total_results: Number(payload.totalResults || results.length),
+    page: safePage,
+    per_page: safeLimit,
+    results,
+  };
+}
+
+export async function searchAres({ query, page = 1, perPage = 5, fetchImpl } = {}) {
+  if (!query || !String(query).trim()) {
+    throw new Error("query is required");
+  }
+  const clean = String(query).trim();
+  const safeLimit = Math.min(Math.max(Number(perPage) || 5, 1), 25);
+  const safePage = Math.max(Number(page) || 1, 1);
+  const ico = parseCzechIco(clean);
+  const fetchedAt = new Date().toISOString();
+
+  if (ico) {
+    const url = `https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/${ico}`;
+    const payload = await fetchJson(url, { fetchImpl });
+    const rec = payload?.ico ? normalizeAresCompany(payload, fetchedAt, url) : null;
+    return {
+      query: clean,
+      country: "CZ",
+      total_results: rec ? 1 : 0,
+      page: 1,
+      per_page: safeLimit,
+      results: rec ? [rec] : [],
+    };
+  }
+
+  const url = "https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/vyhledat";
+  const payload = await fetchJson(url, {
+    fetchImpl,
+    method: "POST",
+    body: {
+      obchodniJmeno: clean,
+      start: (safePage - 1) * safeLimit,
+      pocet: safeLimit,
+    },
+  });
+  const items = Array.isArray(payload?.ekonomickeSubjekty) ? payload.ekonomickeSubjekty : [];
+  const results = items.map((r) => normalizeAresCompany(r, fetchedAt, url));
+  return {
+    query: clean,
+    country: "CZ",
+    total_results: Number(payload?.pocetCelkem || results.length),
+    page: safePage,
+    per_page: safeLimit,
+    results,
+  };
+}
+
+export async function searchCompanies({
+  query,
+  country = "FR",
+  page = 1,
+  perPage = 5,
+  fetchImpl,
+} = {}) {
+  const c = String(country || "FR").trim().toUpperCase();
+  if (c === "FR") return searchSirene({ query, page, perPage, fetchImpl });
+  if (c === "NO") return searchBrreg({ query, page, perPage, fetchImpl });
+  if (c === "FI") return searchPrh({ query, page, perPage, fetchImpl });
+  if (c === "CZ") return searchAres({ query, page, perPage, fetchImpl });
+  if (c === "ALL" || c === "EU") {
+    const perSource = Math.min(Math.max(Number(perPage) || 3, 1), 10);
+    const degraded = [];
+    const results = [];
+    const adapters = [
+      ["FR", () => searchSirene({ query, page, perPage: perSource, fetchImpl })],
+      ["NO", () => searchBrreg({ query, page, perPage: perSource, fetchImpl })],
+      ["FI", () => searchPrh({ query, page, perPage: perSource, fetchImpl })],
+      ["CZ", () => searchAres({ query, page, perPage: perSource, fetchImpl })],
+    ];
+    const settled = await Promise.all(
+      adapters.map(async ([code, fn]) => {
+        try {
+          return { code, data: await fn() };
+        } catch (err) {
+          degraded.push({ country: code, error: err.message });
+          return { code, data: null };
+        }
+      })
+    );
+    let total = 0;
+    for (const item of settled) {
+      if (item.data) {
+        total += item.data.total_results;
+        results.push(...item.data.results);
+      }
+    }
+    return {
+      query: String(query || "").trim(),
+      country: "ALL",
+      countries_queried: ["FR", "NO", "FI", "CZ"],
+      total_results: total,
+      page: Math.max(Number(page) || 1, 1),
+      per_page: perSource,
+      results,
+      degraded_sources: degraded,
+    };
+  }
+  throw new Error(`Unsupported country '${country}'. Use FR, NO, FI, CZ, or ALL.`);
+}
+
 export async function getBodacc({ sirenOrName, limit = 10, insolvencyOnly = false, fetchImpl } = {}) {
   if (!sirenOrName || !String(sirenOrName).trim()) {
     throw new Error("sirenOrName is required");
@@ -104,7 +289,7 @@ export async function getBodacc({ sirenOrName, limit = 10, insolvencyOnly = fals
 export async function validateViesVat({ vatNumber, fetchImpl } = {}) {
   const parsed = parseVat(vatNumber);
   if (!parsed) {
-    throw new Error(`Invalid EU VAT format: ${vatNumber}. Expected e.g. FR82383474814 or DE129274202`);
+    throw new Error(`Invalid EU VAT format: ${vatNumber}. Expected e.g. FR89383474814 or DE129274202`);
   }
   const url = `https://ec.europa.eu/taxation_customs/vies/rest-api/ms/${parsed.countryCode}/vat/${parsed.vatNumber}`;
   const fetchedAt = new Date().toISOString();
@@ -165,13 +350,14 @@ export async function lookupGleifLei({ identifier, limit = 5, fetchImpl } = {}) 
 
 export async function getCompanyProfile({
   identifier,
+  country = null,
   includeBodacc = true,
   includeVat = true,
   includeLei = true,
   fetchImpl,
 } = {}) {
   if (!identifier || !String(identifier).trim()) {
-    throw new Error("identifier is required (SIREN, SIRET, EU VAT, LEI, or company name)");
+    throw new Error("identifier is required (SIREN, SIRET, NO OrgNr, FI Business ID, CZ ICO, EU VAT, LEI, or name)");
   }
   const clean = String(identifier).trim();
   const degradedSources = [];
@@ -180,15 +366,35 @@ export async function getCompanyProfile({
   let bodacc = null;
   let leiRecords = [];
 
-  const parsedVat = parseVat(clean);
-  let siren = parseSiren(clean);
+  const prefixed = parseCountryPrefixedId(clean);
+  let targetCountry = country ? String(country).trim().toUpperCase() : prefixed?.country || null;
+  const effectiveId = prefixed ? prefixed.id : clean;
 
-  // 1. If LEI provided, resolve GLEIF first to get legal name / local registry id
-  if (isLei(clean)) {
+  const parsedVat = parseVat(effectiveId);
+  const fiId = parseFinnishBusinessId(effectiveId);
+  const czIco = targetCountry === "CZ" || /^CZ\d{8}$/i.test(effectiveId.replace(/\s+/g, "")) ? parseCzechIco(effectiveId) : null;
+  const noOrgNr =
+    targetCountry === "NO" || /^NO\d{9}(?:MVA)?$/i.test(effectiveId.replace(/\s+/g, ""))
+      ? parseNorwegianOrgNr(effectiveId)
+      : null;
+
+  if (!targetCountry) {
+    if (noOrgNr) targetCountry = "NO";
+    else if (fiId) targetCountry = "FI";
+    else if (czIco) targetCountry = "CZ";
+    else if (parsedVat) targetCountry = parsedVat.countryCode;
+  }
+
+  // 1. If LEI provided, resolve GLEIF first to infer country and local registry id
+  let siren = parseSiren(effectiveId);
+  if (isLei(effectiveId)) {
     try {
-      const gleif = await lookupGleifLei({ identifier: clean, limit: 1, fetchImpl });
+      const gleif = await lookupGleifLei({ identifier: effectiveId, limit: 1, fetchImpl });
       leiRecords = gleif.records;
       const first = leiRecords[0];
+      if (first?.jurisdiction) {
+        targetCountry = targetCountry || first.jurisdiction;
+      }
       if (first?.jurisdiction === "FR" && parseSiren(first.registration_entity_id)) {
         siren = parseSiren(first.registration_entity_id);
       }
@@ -197,7 +403,68 @@ export async function getCompanyProfile({
     }
   }
 
-  // 2. If non-FR EU VAT provided, validate VIES directly and enrich via GLEIF name
+  // 2. Non-FR native registry countries: NO, FI, CZ
+  if (targetCountry === "NO" || targetCountry === "FI" || targetCountry === "CZ") {
+    const queryVal =
+      (targetCountry === "NO" && noOrgNr) ||
+      (targetCountry === "FI" && fiId) ||
+      (targetCountry === "CZ" && czIco) ||
+      leiRecords[0]?.registration_entity_id ||
+      leiRecords[0]?.legal_name ||
+      effectiveId;
+    try {
+      const search = await searchCompanies({
+        query: queryVal,
+        country: targetCountry,
+        page: 1,
+        perPage: 3,
+        fetchImpl,
+      });
+      company = search.results[0] || null;
+    } catch (err) {
+      degradedSources.push({ source: `registry_${targetCountry.toLowerCase()}`, error: err.message });
+    }
+
+    const tasks = [];
+    const vatCandidate = parsedVat?.full || (targetCountry !== "NO" ? company?.vat_number_derived : null);
+    if (includeVat && vatCandidate && parseVat(vatCandidate)) {
+      tasks.push(
+        validateViesVat({ vatNumber: vatCandidate, fetchImpl })
+          .then((res) => {
+            vat = res;
+          })
+          .catch((err) => {
+            degradedSources.push({ source: "vies", error: err.message });
+          })
+      );
+    }
+    if (includeLei && leiRecords.length === 0 && company?.legal_name) {
+      tasks.push(
+        lookupGleifLei({ identifier: company.legal_name, limit: 3, fetchImpl })
+          .then((res) => {
+            leiRecords = res.records;
+          })
+          .catch((err) => {
+            degradedSources.push({ source: "gleif", error: err.message });
+          })
+      );
+    }
+    await Promise.all(tasks);
+
+    return {
+      canonical_id: company?.canonical_id || (leiRecords[0]?.lei ? `lei:${leiRecords[0].lei}` : null),
+      country: targetCountry,
+      identifier_input: clean,
+      company,
+      vat,
+      bodacc: null,
+      lei: leiRecords,
+      degraded_sources: degradedSources,
+      fetched_at: new Date().toISOString(),
+    };
+  }
+
+  // 3. Other non-FR EU27 VAT -> VIES + GLEIF
   if (parsedVat && parsedVat.countryCode !== "FR") {
     try {
       vat = await validateViesVat({ vatNumber: parsedVat.full, fetchImpl });
@@ -235,8 +502,8 @@ export async function getCompanyProfile({
     };
   }
 
-  // 3. French SIREN / FR VAT / text query -> SIRENE primary lookup
-  const sireneQuery = siren || (leiRecords[0]?.legal_name || clean);
+  // 4. French SIREN / FR VAT / default text query -> SIRENE primary lookup
+  const sireneQuery = siren || leiRecords[0]?.legal_name || effectiveId;
   try {
     const search = await searchSirene({ query: sireneQuery, page: 1, perPage: 3, fetchImpl });
     company = (siren && search.results.find((r) => r.registry_id === siren)) || search.results[0] || null;
@@ -247,7 +514,7 @@ export async function getCompanyProfile({
     degradedSources.push({ source: "sirene", error: err.message });
   }
 
-  // 4. Parallel enrichment: BODACC + VIES + GLEIF
+  // 5. Parallel enrichment: BODACC + VIES + GLEIF
   const tasks = [];
   if (includeBodacc && siren) {
     tasks.push(
@@ -286,7 +553,7 @@ export async function getCompanyProfile({
   await Promise.all(tasks);
 
   return {
-    canonical_id: company?.canonical_id || (siren ? `eu:FR:${siren}` : (leiRecords[0]?.lei ? `lei:${leiRecords[0].lei}` : null)),
+    canonical_id: company?.canonical_id || (siren ? `eu:FR:${siren}` : leiRecords[0]?.lei ? `lei:${leiRecords[0].lei}` : null),
     country: company?.country || leiRecords[0]?.jurisdiction || null,
     identifier_input: clean,
     company,

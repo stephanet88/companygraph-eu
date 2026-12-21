@@ -1,16 +1,16 @@
 {
   "name": "companygraph-eu",
-  "version": "0.1.0",
-  "description": "Zero-dependency EU Company Registry, BODACC Insolvency, VIES VAT & GLEIF LEI CLI and MCP server with local change-watch diffing",
+  "version": "0.2.0",
+  "description": "Zero-dependency European Company Registry (FR, NO, FI, CZ), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI CLI and MCP server with local change-watch diffing",
   "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "bin": {
-    "companygraph-eu": "./bin/companygraph.js",
-    "companygraph": "./bin/companygraph.js",
-    "companygraph-mcp": "./bin/companygraph-mcp.js"
+    "companygraph-eu": "bin/companygraph.js",
+    "companygraph": "bin/companygraph.js",
+    "companygraph-mcp": "bin/companygraph-mcp.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js",
@@ -28,6 +28,9 @@
     "eu-company-registry",
     "sirene",
     "bodacc",
+    "brreg",
+    "prh",
+    "ares",
     "vies",
     "vat-validation",
     "gleif",

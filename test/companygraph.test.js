@@ -8,15 +8,22 @@ import {
   canonicalJson,
   computeFrenchVatFromSiren,
   isLei,
+  normalizeAresCompany,
   normalizeBodaccRecord,
+  normalizeBrregCompany,
   normalizeGleifRecord,
+  normalizePrhCompany,
   normalizeSireneCompany,
   normalizeViesResult,
+  parseCountryPrefixedId,
+  parseCzechIco,
+  parseFinnishBusinessId,
+  parseNorwegianOrgNr,
   parseSiren,
   parseVat,
   sha256Hex,
 } from "../src/normalize.js";
-import { getCompanyProfile } from "../src/sources.js";
+import { getCompanyProfile, searchCompanies } from "../src/sources.js";
 import { buildComparableSnapshot, checkWatchChanges, diffSnapshots, watchCompany } from "../src/watch.js";
 import { handleJsonRpc, TOOLS } from "../src/mcp.js";
 
@@ -309,4 +316,91 @@ test("MCP JSON-RPC protocol handles initialize, tools/list, tools/call, and erro
 
   const notif = await handleJsonRpc({ jsonrpc: "2.0", method: "notifications/initialized" });
   assert.equal(notif, null);
+});
+
+test("multi-country parsers and normalizers handle NO, FI, and CZ official payloads", async () => {
+  assert.equal(parseNorwegianOrgNr("NO 923 609 016 MVA"), "923609016");
+  assert.equal(parseFinnishBusinessId("0112038-9"), "0112038-9");
+  assert.equal(parseFinnishBusinessId("FI01120389"), "0112038-9");
+  assert.equal(parseCzechIco("CZ27082440"), "27082440");
+  assert.deepEqual(parseCountryPrefixedId("NO:923609016"), { country: "NO", id: "923609016" });
+  assert.deepEqual(parseCountryPrefixedId("eu:CZ:27082440"), { country: "CZ", id: "27082440" });
+
+  const no = normalizeBrregCompany(
+    {
+      organisasjonsnummer: "923609016",
+      navn: "EQUINOR ASA",
+      organisasjonsform: { kode: "ASA", beskrivelse: "Allmennaksjeselskap" },
+      naeringskode1: { kode: "06.100", beskrivelse: "Extraction of crude petroleum" },
+      antallAnsatte: 21160,
+      konkurs: false,
+      underAvvikling: false,
+      registrertIMvaregisteret: true,
+      stiftelsesdato: "1972-09-18",
+      forretningsadresse: { adresse: ["Forusbeen 50"], postnummer: "4035", poststed: "STAVANGER", landkode: "NO" },
+    },
+    "2026-12-21T02:00:00Z",
+    "https://data.brreg.no/enhetsregisteret/api/enheter/923609016"
+  );
+  assert.equal(no.canonical_id, "eu:NO:923609016");
+  assert.equal(no.status, "active");
+  assert.equal(no.vat_number_derived, "NO923609016MVA");
+  assert.equal(no.employees, 21160);
+
+  const fi = normalizePrhCompany(
+    {
+      businessId: { value: "0112038-9", registrationDate: "1978-03-15" },
+      euId: { value: "FIFPRO.0112038-9" },
+      names: [{ name: "Nokia Oyj", type: "1", registrationDate: "1997-09-01" }],
+      addresses: [{ type: 1, street: "Karakaari", buildingNumber: "7", postCode: "02610", postOffices: [{ languageCode: "1", city: "ESPOO" }] }],
+      status: "2",
+    },
+    "2026-12-21T02:00:00Z",
+    "https://avoindata.prh.fi/opendata-ytj-api/v3/companies?businessId=0112038-9"
+  );
+  assert.equal(fi.canonical_id, "eu:FI:0112038-9");
+  assert.equal(fi.legal_name, "Nokia Oyj");
+  assert.equal(fi.vat_number_derived, "FI01120389");
+
+  const cz = normalizeAresCompany(
+    {
+      ico: "27082440",
+      obchodniJmeno: "Alza.cz a.s.",
+      dic: "CZ27082440",
+      pravniForma: "121",
+      datumVzniku: "2003-08-26",
+      seznamRegistraci: { stavZdrojeIr: "NEEXISTUJICI" },
+      sidlo: { textovaAdresa: "Jankovcova 1522/53, Praha 7", psc: 17000, nazevObce: "Praha", kodStatu: "CZ" },
+    },
+    "2026-12-21T02:00:00Z",
+    "https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/27082440"
+  );
+  assert.equal(cz.canonical_id, "eu:CZ:27082440");
+  assert.equal(cz.vat_number_derived, "CZ27082440");
+  assert.equal(cz.status, "active");
+});
+
+test("searchCompanies ALL fans out across FR, NO, FI, CZ with graceful degradation", async () => {
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("recherche-entreprises")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ total_results: 1, results: [{ siren: "383474814", nom_complet: "AIRBUS", etat_administratif: "A", siege: {} }] }) };
+    }
+    if (u.includes("data.brreg.no")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ _embedded: { enheter: [{ organisasjonsnummer: "923609016", navn: "EQUINOR ASA" }] }, page: { totalElements: 1 } }) };
+    }
+    if (u.includes("avoindata.prh.fi")) {
+      return { ok: false, status: 503, text: async () => "PRH maintenance" };
+    }
+    if (u.includes("ares.gov.cz")) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ pocetCelkem: 1, ekonomickeSubjekty: [{ ico: "27082440", obchodniJmeno: "Alza.cz a.s.", sidlo: {} }] }) };
+    }
+    throw new Error(`Unexpected URL: ${u}`);
+  };
+
+  const res = await searchCompanies({ query: "test", country: "ALL", perPage: 2, fetchImpl: mockFetch });
+  assert.equal(res.country, "ALL");
+  assert.equal(res.results.length, 3);
+  assert.equal(res.degraded_sources.length, 1);
+  assert.equal(res.degraded_sources[0].country, "FI");
 });

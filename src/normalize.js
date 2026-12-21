@@ -6,6 +6,8 @@ export const EU_VAT_COUNTRIES = new Set([
   "NL", "PL", "PT", "RO", "SE", "SI", "SK", "XI",
 ]);
 
+export const SUPPORTED_REGISTRY_COUNTRIES = new Set(["FR", "NO", "FI", "CZ"]);
+
 export function canonicalJson(value) {
   if (value === null || typeof value !== "object") {
     return JSON.stringify(value);
@@ -51,6 +53,39 @@ export function parseSiren(raw) {
   return null;
 }
 
+export function parseNorwegianOrgNr(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw).toUpperCase().replace(/[\s.-]/g, "");
+  const m = /^(?:NO)?(\d{9})(?:MVA)?$/.exec(cleaned);
+  return m ? m[1] : null;
+}
+
+export function parseFinnishBusinessId(raw) {
+  if (!raw) return null;
+  const trimmed = String(raw).trim().toUpperCase();
+  const hyphen = /^(?:FI)?(\d{7})-(\d)$/.exec(trimmed.replace(/\s+/g, ""));
+  if (hyphen) return `${hyphen[1]}-${hyphen[2]}`;
+  const fiVat = /^FI(\d{7})(\d)$/.exec(trimmed.replace(/[\s.-]/g, ""));
+  if (fiVat) return `${fiVat[1]}-${fiVat[2]}`;
+  return null;
+}
+
+export function parseCzechIco(raw) {
+  if (!raw) return null;
+  const cleaned = String(raw).toUpperCase().replace(/[\s.-]/g, "");
+  const m = /^(?:CZ)?(\d{8})$/.exec(cleaned);
+  return m ? m[1] : null;
+}
+
+export function parseCountryPrefixedId(raw) {
+  if (!raw || typeof raw !== "string") return null;
+  const m = /^(?:eu:)?([A-Z]{2}):([A-Z0-9-]+)$/i.exec(raw.trim());
+  if (!m) return null;
+  const country = m[1].toUpperCase();
+  if (!SUPPORTED_REGISTRY_COUNTRIES.has(country)) return null;
+  return { country, id: m[2].trim() };
+}
+
 export function isLei(raw) {
   if (!raw || typeof raw !== "string") return false;
   const cleaned = raw.trim().toUpperCase();
@@ -85,6 +120,17 @@ export function normalizeSireneCompany(raw, fetchedAt, sourceUrl) {
   const statusCode = raw.etat_administratif || siege.etat_administratif || null;
   const status = statusCode === "A" ? "active" : statusCode === "C" ? "closed" : statusCode || "unknown";
 
+  const finances = raw.finances && typeof raw.finances === "object"
+    ? Object.entries(raw.finances)
+        .sort(([a], [b]) => b.localeCompare(a))
+        .slice(0, 5)
+        .map(([year, vals]) => ({
+          year,
+          revenue_eur: vals?.ca ?? null,
+          net_income_eur: vals?.resultat_net ?? null,
+        }))
+    : [];
+
   return {
     canonical_id: siren ? `eu:FR:${siren}` : null,
     country: "FR",
@@ -108,10 +154,176 @@ export function normalizeSireneCompany(raw, fetchedAt, sourceUrl) {
       longitude: siege.longitude ? Number(siege.longitude) : null,
     },
     officers,
+    finances,
     provenance: {
       source: "recherche-entreprises.api.gouv.fr",
       source_url: sourceUrl,
       license: "Licence Ouverte / Etalab 2.0",
+      fetched_at: fetchedAt,
+      raw_hash: sha256Hex(raw),
+    },
+  };
+}
+
+export function normalizeBrregCompany(raw, fetchedAt, sourceUrl) {
+  const orgNr = raw.organisasjonsnummer || null;
+  const addr = raw.forretningsadresse || raw.postadresse || {};
+  const lines = Array.isArray(addr.adresse) ? addr.adresse.filter(Boolean) : [];
+  const fullAddress = [
+    ...lines,
+    [addr.postnummer, addr.poststed].filter(Boolean).join(" "),
+    addr.land || "Norway",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  let status = "active";
+  if (raw.konkurs) status = "bankrupt";
+  else if (raw.underAvvikling || raw.underTvangsavviklingEllerTvangsopplosning) status = "liquidation";
+
+  return {
+    canonical_id: orgNr ? `eu:NO:${orgNr}` : null,
+    country: "NO",
+    registry: "BRREG_ENHET",
+    registry_id: orgNr,
+    legal_name: raw.navn || null,
+    status,
+    insolvency_flags: {
+      bankrupt: Boolean(raw.konkurs),
+      under_liquidation: Boolean(raw.underAvvikling),
+      forced_dissolution: Boolean(raw.underTvangsavviklingEllerTvangsopplosning),
+    },
+    legal_form_code: raw.organisasjonsform?.kode || null,
+    legal_form_label: raw.organisasjonsform?.beskrivelse || null,
+    nace_code: raw.naeringskode1?.kode || null,
+    nace_label: raw.naeringskode1?.beskrivelse || null,
+    incorporation_date: raw.stiftelsesdato || raw.registreringsdatoEnhetsregisteret || null,
+    employees: typeof raw.antallAnsatte === "number" ? raw.antallAnsatte : null,
+    last_annual_accounts_year: raw.sisteInnsendteAarsregnskap || null,
+    vat_registered: Boolean(raw.registrertIMvaregisteret),
+    vat_number_derived: orgNr && raw.registrertIMvaregisteret ? `NO${orgNr}MVA` : null,
+    website: raw.hjemmeside || null,
+    address: {
+      full: fullAddress || null,
+      postal_code: addr.postnummer || null,
+      city: addr.poststed || addr.kommune || null,
+      country: addr.landkode || "NO",
+    },
+    officers: [],
+    provenance: {
+      source: "data.brreg.no/enhetsregisteret",
+      source_url: sourceUrl,
+      license: "Norwegian Licence for Open Government Data (NLOD 2.0)",
+      fetched_at: fetchedAt,
+      raw_hash: sha256Hex(raw),
+    },
+  };
+}
+
+export function normalizePrhCompany(raw, fetchedAt, sourceUrl) {
+  const businessId = raw.businessId?.value || null;
+  const names = Array.isArray(raw.names) ? raw.names : [];
+  const activePrimaryName =
+    names.find((n) => String(n.type) === "1" && !n.endDate) ||
+    names.find((n) => !n.endDate) ||
+    names[0] ||
+    null;
+
+  const addresses = Array.isArray(raw.addresses) ? raw.addresses : [];
+  const addr = addresses.find((a) => a.type === 1) || addresses[0] || {};
+  const postOffice = Array.isArray(addr.postOffices)
+    ? (addr.postOffices.find((p) => p.languageCode === "1") || addr.postOffices[0])?.city || null
+    : null;
+  const fullAddress = [
+    [addr.street, addr.buildingNumber].filter(Boolean).join(" ").trim(),
+    [addr.postCode, postOffice].filter(Boolean).join(" ").trim(),
+    "Finland",
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const forms = Array.isArray(raw.companyForms) ? raw.companyForms : [];
+  const activeForm = forms.find((f) => !f.endDate) || forms[0] || null;
+  const formDesc = Array.isArray(activeForm?.descriptions)
+    ? (activeForm.descriptions.find((d) => d.languageCode === "3") || activeForm.descriptions[0])?.description || null
+    : null;
+
+  const mainLine = raw.mainBusinessLine || null;
+  const naceDesc = Array.isArray(mainLine?.descriptions)
+    ? (mainLine.descriptions.find((d) => d.languageCode === "3") || mainLine.descriptions[0])?.description || null
+    : null;
+
+  const vatNumber = businessId && /^\d{7}-\d$/.test(businessId) ? `FI${businessId.replace("-", "")}` : null;
+  const status = raw.endDate ? "closed" : raw.status === "2" ? "active" : "active";
+
+  return {
+    canonical_id: businessId ? `eu:FI:${businessId}` : null,
+    country: "FI",
+    registry: "FI_PRH_YTJ",
+    registry_id: businessId,
+    eu_id: raw.euId?.value || null,
+    legal_name: activePrimaryName?.name || null,
+    status,
+    legal_form_code: activeForm?.type || null,
+    legal_form_label: formDesc,
+    nace_code: mainLine?.type || null,
+    nace_label: naceDesc,
+    incorporation_date: raw.businessId?.registrationDate || raw.registrationDate || null,
+    last_updated: raw.lastModified || null,
+    vat_number_derived: vatNumber,
+    website: raw.website?.url || null,
+    address: {
+      full: fullAddress || null,
+      postal_code: addr.postCode || null,
+      city: postOffice,
+      country: "FI",
+    },
+    officers: [],
+    provenance: {
+      source: "avoindata.prh.fi/opendata-ytj-api/v3",
+      source_url: sourceUrl,
+      license: "CC BY 4.0 (Finnish Patent and Registration Office PRH)",
+      fetched_at: fetchedAt,
+      raw_hash: sha256Hex(raw),
+    },
+  };
+}
+
+export function normalizeAresCompany(raw, fetchedAt, sourceUrl) {
+  const ico = raw.ico ? String(raw.ico).padStart(8, "0") : null;
+  const sidlo = raw.sidlo || {};
+  const regMap = raw.seznamRegistraci || {};
+  const insolvencyState = regMap.stavZdrojeIr || null;
+  const hasInsolvency = insolvencyState === "AKTIVNI";
+  const status = raw.datumZaniku ? "closed" : hasInsolvency ? "insolvency" : "active";
+
+  return {
+    canonical_id: ico ? `eu:CZ:${ico}` : null,
+    country: "CZ",
+    registry: "CZ_MF_ARES",
+    registry_id: ico,
+    legal_name: raw.obchodniJmeno || null,
+    status,
+    insolvency_flags: {
+      insolvency_register_state: insolvencyState,
+      is_insolvency_active: hasInsolvency,
+    },
+    legal_form_code: raw.pravniForma || null,
+    nace_codes: Array.isArray(raw.czNace) ? raw.czNace.slice(0, 10) : [],
+    incorporation_date: raw.datumVzniku || null,
+    last_updated: raw.datumAktualizace || null,
+    vat_number_derived: raw.dic || (ico ? `CZ${ico}` : null),
+    address: {
+      full: sidlo.textovaAdresa || null,
+      postal_code: sidlo.psc ? String(sidlo.psc) : null,
+      city: sidlo.nazevObce || null,
+      country: sidlo.kodStatu || "CZ",
+    },
+    officers: [],
+    provenance: {
+      source: "ares.gov.cz/ekonomicke-subjekty-v-be/rest",
+      source_url: sourceUrl,
+      license: "Czech Ministry of Finance ARES Open Public Register",
       fetched_at: fetchedAt,
       raw_hash: sha256Hex(raw),
     },

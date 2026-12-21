@@ -3,26 +3,27 @@ import {
   getBodacc,
   getCompanyProfile,
   lookupGleifLei,
-  searchSirene,
+  searchCompanies,
   validateViesVat,
 } from "./sources.js";
 import { checkWatchChanges, watchCompany } from "./watch.js";
 
 export const SERVER_INFO = {
   name: "companygraph-eu",
-  version: "0.1.0",
+  version: "0.2.0",
 };
 
 export const TOOLS = [
   {
     name: "search_companies",
     description:
-      "Search official French SIRENE/RNE company registry by company name, SIREN, SIRET, or keyword. Returns normalized legal identity, officers, status, NAF code, address, derived EU VAT, and source provenance.",
+      "Search official European company registries (France SIRENE/RNE, Norway Brønnøysundregistrene, Finland PRH YTJ, Czech Republic ARES, or ALL in parallel) by company name or national ID. Returns normalized legal identity, officers/finances where available, insolvency flags, address, derived VAT, and SHA-256 provenance.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Company name, SIREN, SIRET, or keyword (e.g. 'Airbus' or '383474814')" },
-        limit: { type: "number", description: "Max results (1-25, default 5)" },
+        query: { type: "string", description: "Company name or national registry ID (e.g. 'Airbus', 'Equinor', 'Nokia', 'Alza.cz')" },
+        country: { type: "string", description: "Registry country code: FR (default), NO, FI, CZ, or ALL" },
+        limit: { type: "number", description: "Max results per country (1-25, default 5)" },
         page: { type: "number", description: "Page number (default 1)" },
       },
       required: ["query"],
@@ -31,11 +32,12 @@ export const TOOLS = [
   {
     name: "get_company",
     description:
-      "Resolve a unified European company dossier from a SIREN, SIRET, EU VAT number (all 27 EU states + XI), GLEIF LEI, or French company name. Combines SIRENE, BODACC filings/insolvency, EU VIES VAT validation, and GLEIF LEI with provenance hashes.",
+      "Resolve a unified European company dossier from SIREN/SIRET (FR), Norwegian OrgNr (NO:923609016), Finnish Business ID (0112038-9), Czech ICO (CZ:27082440), EU VAT (all 27 EU states + XI), GLEIF LEI, or company name. Combines national registry, BODACC filings/insolvency, live EU VIES VAT validation, and GLEIF LEI with SHA-256 provenance.",
     inputSchema: {
       type: "object",
       properties: {
-        identifier: { type: "string", description: "SIREN, SIRET, EU VAT (e.g. FR82383474814, DE129274202), LEI, or name" },
+        identifier: { type: "string", description: "SIREN, NO:923609016, 0112038-9, CZ:27082440, EU VAT (FR89383474814, DE129274202), LEI, or company name" },
+        country: { type: "string", description: "Optional country hint: FR, NO, FI, CZ" },
         include_bodacc: { type: "boolean", description: "Include French BODACC announcements (default true)" },
         include_vat: { type: "boolean", description: "Include live EU VIES VAT validation (default true)" },
         include_lei: { type: "boolean", description: "Include GLEIF LEI records (default true)" },
@@ -64,7 +66,7 @@ export const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        vat_number: { type: "string", description: "EU VAT number with 2-letter country prefix (e.g. FR82383474814, DE129274202)" },
+        vat_number: { type: "string", description: "EU VAT number with 2-letter country prefix (e.g. FR89383474814, DE129274202, CZ27082440)" },
       },
       required: ["vat_number"],
     },
@@ -85,11 +87,11 @@ export const TOOLS = [
   {
     name: "watch_company",
     description:
-      "Snapshot a company's canonical identity, officers, VAT validity, and BODACC filings into local state with a SHA-256 baseline hash for change monitoring.",
+      "Snapshot a European company's canonical identity, officers, insolvency flags, VAT validity, and BODACC filings into local state with a SHA-256 baseline hash for change monitoring.",
     inputSchema: {
       type: "object",
       properties: {
-        identifier: { type: "string", description: "SIREN, EU VAT, LEI, or company name to watch" },
+        identifier: { type: "string", description: "SIREN, NO:923609016, 0112038-9, CZ:27082440, EU VAT, LEI, or company name to watch" },
       },
       required: ["identifier"],
     },
@@ -101,7 +103,7 @@ export const TOOLS = [
     inputSchema: {
       type: "object",
       properties: {
-        identifier: { type: "string", description: "Optional canonical ID or SIREN to filter" },
+        identifier: { type: "string", description: "Optional canonical ID or national ID to filter" },
         refresh: { type: "boolean", description: "Re-fetch upstream registries before listing (default true)" },
       },
     },
@@ -111,9 +113,9 @@ export const TOOLS = [
 export async function callTool(name, args = {}, { fetchImpl, statePath } = {}) {
   switch (name) {
     case "search_companies":
-      return searchSirene({
+      return searchCompanies({
         query: args.query,
-        limit: args.limit,
+        country: args.country || "FR",
         perPage: args.limit,
         page: args.page,
         fetchImpl,
@@ -121,6 +123,7 @@ export async function callTool(name, args = {}, { fetchImpl, statePath } = {}) {
     case "get_company":
       return getCompanyProfile({
         identifier: args.identifier,
+        country: args.country || null,
         includeBodacc: args.include_bodacc !== false,
         includeVat: args.include_vat !== false,
         includeLei: args.include_lei !== false,
@@ -162,7 +165,6 @@ export async function handleJsonRpc(msg, deps = {}) {
 
   const { id, method, params } = msg;
 
-  // Notifications have no id and expect no response
   if (method === "notifications/initialized" || method === "notifications/cancelled") {
     return null;
   }
