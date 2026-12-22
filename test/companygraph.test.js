@@ -63,6 +63,18 @@ test("canonicalJson and sha256Hex are invariant to object key order", () => {
   assert.equal(sha256Hex(a), sha256Hex(b));
 });
 
+test("NAF code says which list it belongs to before and after the January 2027 switch", () => {
+  const naf = (raw) => {
+    const { naf_code, naf_version, naf_code_2025 } = normalizeSireneCompany({ siren: "552032534", ...raw }, "t", "u");
+    return [naf_code, naf_version, naf_code_2025];
+  };
+  assert.deepEqual(naf({ activite_principale: "70.10Z", activite_principale_naf25: "70.10Y" }), ["70.10Z", "NAFRev2", "70.10Y"]);
+  assert.deepEqual(naf({ activite_principale: "70.10Y" }), ["70.10Y", "NAF25", "70.10Y"]);
+  assert.deepEqual(naf({ activite_principale: "10.71C" }), ["10.71C", "NAFRev2", null]); // closed company keeps the old list
+  assert.deepEqual(naf({ activite_principale: "74.1G" }), ["74.1G", null, null]);
+  assert.deepEqual(naf({}), [null, null, null]);
+});
+
 test("normalizers produce canonical fields and provenance hashes", () => {
   const sirene = normalizeSireneCompany(
     {

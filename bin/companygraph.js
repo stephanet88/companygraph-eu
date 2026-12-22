@@ -9,7 +9,7 @@ import {
 import { checkWatchChanges, watchCompany } from "../src/watch.js";
 import { startStdioServer } from "../src/mcp.js";
 
-const HELP = `companygraph-eu v0.2.1 - Official European Company Registries (FR, NO, FI, CZ), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI CLI + MCP
+const HELP = `companygraph-eu v0.2.2 - Official European Company Registries (FR, NO, FI, CZ), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI CLI + MCP
 
 Usage:
   companygraph search <query> [--country FR|NO|FI|CZ|ALL] [--limit N] [--page N]

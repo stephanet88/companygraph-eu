@@ -10,7 +10,7 @@ import { checkWatchChanges, watchCompany } from "./watch.js";
 
 export const SERVER_INFO = {
   name: "companygraph-eu",
-  version: "0.2.1",
+  version: "0.2.2",
 };
 
 export const TOOLS = [

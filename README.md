@@ -10,7 +10,7 @@ Built strictly over **official open European government registries** (zero login
 
 | Source | Coverage | License |
 |---|---|---|
-| **INSEE SIRENE / RNE** (`recherche-entreprises.api.gouv.fr`) | French companies, officers, annual finances, NAF codes, status, addresses | Licence Ouverte / Etalab 2.0 |
+| **INSEE SIRENE / RNE** (`recherche-entreprises.api.gouv.fr`) | French companies, officers, annual finances, NAF codes (old list and NAF 2025, labelled), status, addresses | Licence Ouverte / Etalab 2.0 |
 | **BODACC** (`bodacc-datadila.opendatasoft.com`) | 51.8M+ French commercial announcements, liquidations, redressements, radiations | Licence Ouverte / Etalab 2.0 |
 | **Brønnøysundregistrene** (`data.brreg.no/enhetsregisteret`) | Norwegian companies, employees, NACE, bankruptcy/liquidation flags, VAT status | NLOD 2.0 (Open Gov Data) |
 | **PRH YTJ** (`avoindata.prh.fi/opendata-ytj-api/v3`) | Finnish companies, Business IDs, EUIDs, NACE lines, legal forms, addresses | CC BY 4.0 (PRH Finland) |

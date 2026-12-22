@@ -107,6 +107,14 @@ function normalizeOfficer(d) {
   };
 }
 
+// INSEE swaps NAF Rev. 2 for NAF 2025 inside the same field on 5 or 6 Jan 2027. The last letter tells them apart:
+// Rev. 2 uses A to F and Z, NAF 2025 uses later letters and Y. Older lists (74.1G) stay null.
+export function nafVersion(code) {
+  const letter = /^\d{2}\.\d{2}([A-Z])$/.exec(code || "")?.[1];
+  if (!letter) return null;
+  return /[A-FZ]/.test(letter) ? "NAFRev2" : "NAF25";
+}
+
 export function normalizeSireneCompany(raw, fetchedAt, sourceUrl) {
   const siren = raw.siren || null;
   const siege = raw.siege || {};
@@ -131,6 +139,8 @@ export function normalizeSireneCompany(raw, fetchedAt, sourceUrl) {
         }))
     : [];
 
+  const nafCode = raw.activite_principale || siege.activite_principale || null;
+
   return {
     canonical_id: siren ? `eu:FR:${siren}` : null,
     country: "FR",
@@ -140,7 +150,9 @@ export function normalizeSireneCompany(raw, fetchedAt, sourceUrl) {
     legal_name: raw.nom_complet || raw.nom_raison_sociale || null,
     status,
     legal_form_code: raw.nature_juridique || null,
-    naf_code: raw.activite_principale || siege.activite_principale || null,
+    naf_code: nafCode,
+    naf_version: nafVersion(nafCode),
+    naf_code_2025: raw.activite_principale_naf25 || (nafVersion(nafCode) === "NAF25" ? nafCode : null),
     incorporation_date: raw.date_creation || siege.date_creation || null,
     last_updated: raw.date_mise_a_jour || null,
     employee_band: raw.tranche_effectif_salarie || null,
