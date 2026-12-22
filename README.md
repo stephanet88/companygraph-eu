@@ -78,6 +78,12 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 
 Import [`examples/n8n-eu-kyb-vat-insolvency.json`](./examples/n8n-eu-kyb-vat-insolvency.json) directly into n8n for a zero-API-key webhook that fans out in parallel across INSEE SIRENE/RNE, BODACC insolvency notices, and EU VIES VAT into one normalized KYB JSON dossier.
 
+## NAF 2025 (France, 5 to 6 January 2027)
+
+INSEE replaces the activity code (NAF, also called APE) of every active French company, inside the same Sirene fields. None of the 732 old codes exists in the new list. Every French result here says which list its code comes from (`naf_version`), so the two never get mixed.
+
+Both lists with names and the official mapping, as JSON and CSV: [stephanet88/naf-2025](https://github.com/stephanet88/naf-2025). What breaks in existing code, in French: [ackly.app/naf-2025](https://ackly.app/naf-2025/).
+
 ## Local Open Source vs Hosted Managed API + 24/7 Webhooks
 
 OpenCorporates entry API starts at GBP 225/month for 500 calls/month. CompanyGraph EU's open-source local MCP is free forever under MIT.

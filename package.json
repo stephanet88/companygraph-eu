@@ -1,6 +1,6 @@
 {
   "name": "companygraph-eu",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "mcpName": "io.github.stephanet88/companygraph-eu",
   "description": "Zero-dependency European Company Registry (FR, NO, FI, CZ), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI CLI and MCP server with local change-watch diffing",
   "license": "MIT",
@@ -28,6 +28,10 @@
     "mcp-server",
     "eu-company-registry",
     "sirene",
+    "insee",
+    "naf-2025",
+    "code-naf",
+    "code-ape",
     "bodacc",
     "brreg",
     "prh",
