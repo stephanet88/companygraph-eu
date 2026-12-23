@@ -84,13 +84,9 @@ INSEE replaces the activity code (NAF, also called APE) of every active French c
 
 Both lists with names and the official mapping, as JSON and CSV: [stephanet88/naf-2025](https://github.com/stephanet88/naf-2025). What breaks in existing code, in French: [ackly.app/naf-2025](https://ackly.app/naf-2025/).
 
-## Local Open Source vs Hosted Managed API + 24/7 Webhooks
+## Free, and it runs on your machine
 
-OpenCorporates entry API starts at GBP 225/month for 500 calls/month. CompanyGraph EU's open-source local MCP is free forever under MIT.
-
-Need **24/7 hosted caching, PostgreSQL SCD-2 change history, signed HMAC webhooks for insolvency & officer changes, UK Companies House + German Handelsregister adapters, and 10k to 250k credits/month** (`EUR 49 to 399/mo`)?
-
-Email **hello@ackly.app** with your target countries and monthly volume for Founding API Access.
+Everything here is free under MIT. There is no hosted version. Questions: hello@ackly.app
 
 ## Development & Tests
 
