@@ -72,7 +72,7 @@ Add to your MCP configuration (`claude_desktop_config.json` or `.cursor/mcp.json
 4. `validate_vat(vat_number)`: Live EU VIES REST validation across all 27 EU member states + XI.
 5. `get_lei(identifier, limit?)`: ISO 17442 LEI lookup via GLEIF (CC0).
 6. `watch_company(identifier)`: Snapshot canonical profile + SHA-256 baseline hash locally.
-7. `list_changes(identifier?, refresh?)`: Re-fetch watched companies and emit deterministic diff events (`company.name_changed`, `company.status_changed`, `company.address_changed`, `officer.added`, `officer.removed`, `insolvency.filed`, `filing.published`, `vat.status_changed`).
+7. `list_changes(identifier?, refresh?)`: Re-fetch watched companies and emit deterministic diff events (`company.name_changed`, `company.status_changed`, `company.address_changed`, `officer.added`, `officer.removed`, `insolvency.filed`, `filing.published`, `vat.status_changed`). A register that is down is listed under `errors`, never reported as a change (fixed in 0.2.5: before that, an outage could bring an old insolvency back as a new one).
 
 ## n8n Workflow Template (Ready to Import)
 

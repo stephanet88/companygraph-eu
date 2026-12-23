@@ -25,19 +25,22 @@ export function saveState(state, statePath = defaultStatePath()) {
   writeFileSync(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
 }
 
+// null means "this source gave no answer", an empty list means "it answered, and there is nothing".
 export function buildComparableSnapshot(profile) {
-  const officers = (profile.company?.officers || [])
-    .map((o) => `${o.name || ""}|${o.role || ""}`)
-    .sort();
-  const bodaccIds = (profile.bodacc?.recent_records || [])
-    .map((r) => ({
-      id: r.id,
-      date: r.publication_date,
-      family: r.family,
-      type: r.type,
-      is_insolvency: Boolean(r.is_insolvency),
-    }))
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const officers = profile.company
+    ? (profile.company.officers || []).map((o) => `${o.name || ""}|${o.role || ""}`).sort()
+    : null;
+  const bodaccIds = profile.bodacc
+    ? (profile.bodacc.recent_records || [])
+        .map((r) => ({
+          id: r.id,
+          date: r.publication_date,
+          family: r.family,
+          type: r.type,
+          is_insolvency: Boolean(r.is_insolvency),
+        }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+    : null;
   return {
     canonical_id: profile.canonical_id,
     legal_name: profile.company?.legal_name || null,
@@ -50,9 +53,24 @@ export function buildComparableSnapshot(profile) {
   };
 }
 
+const hasCompany = (s) => Boolean(s.legal_name || s.status); // both empty = the register gave no answer that day
+
+/** What a silent source told us last time stays, so an outage never looks like a change. */
+export function keepKnown(prev, next) {
+  const out = { ...next, canonical_id: next.canonical_id || prev.canonical_id };
+  if (!hasCompany(next)) for (const k of ["legal_name", "status", "address", "officers"]) out[k] = prev[k];
+  if (next.vat_valid === null) out.vat_valid = prev.vat_valid;
+  if (!next.vat_number) out.vat_number = prev.vat_number;
+  if (!next.bodacc_records) out.bodacc_records = prev.bodacc_records;
+  return out;
+}
+
 export function diffSnapshots(prev, next, detectedAt = new Date().toISOString()) {
   const events = [];
   const entityId = next.canonical_id || prev.canonical_id;
+  // Only compare what both days really know.
+  if (!hasCompany(prev) || !hasCompany(next)) prev = { ...prev, legal_name: next.legal_name, status: next.status, address: next.address, officers: next.officers };
+  if (!prev.bodacc_records || !next.bodacc_records) prev = { ...prev, bodacc_records: next.bodacc_records };
 
   if (prev.legal_name !== next.legal_name) {
     events.push({
@@ -137,10 +155,11 @@ export async function watchCompany({ identifier, statePath = defaultStatePath(),
   if (!profile.canonical_id) {
     throw new Error(`Could not resolve canonical company for identifier: ${identifier}`);
   }
-  const snapshot = buildComparableSnapshot(profile);
-  const snapshotHash = sha256Hex(snapshot);
   const state = loadState(statePath);
   const existing = state.watches[profile.canonical_id];
+  const fresh = buildComparableSnapshot(profile);
+  const snapshot = existing ? keepKnown(existing.snapshot, fresh) : fresh;
+  const snapshotHash = sha256Hex(snapshot);
   const now = new Date().toISOString();
 
   let newEvents = [];
@@ -193,7 +212,7 @@ export async function checkWatchChanges({
       const watch = state.watches[key];
       try {
         const profile = await getCompanyProfile({ identifier: watch.identifier, fetchImpl });
-        const nextSnapshot = buildComparableSnapshot(profile);
+        const nextSnapshot = keepKnown(watch.snapshot, buildComparableSnapshot(profile));
         const nextHash = sha256Hex(nextSnapshot);
         if (nextHash !== watch.snapshot_hash) {
           const diffs = diffSnapshots(watch.snapshot, nextSnapshot, now);
@@ -204,6 +223,7 @@ export async function checkWatchChanges({
           watch.legal_name = nextSnapshot.legal_name;
         }
         watch.last_checked_at = now;
+        for (const d of profile.degraded_sources || []) errors.push({ canonical_id: key, source: d.source, error: d.error });
       } catch (err) {
         errors.push({ canonical_id: key, error: err.message });
       }

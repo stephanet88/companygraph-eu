@@ -291,6 +291,32 @@ test("diffSnapshots and watchCompany detect officer, VAT, and insolvency changes
   }
 });
 
+test("a register that is down for one run is not a change, and is named", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cg-test-"));
+  const old = { id: "BOD-2019", dateparution: "2019-03-01", registre: ["383474814"], commercant: "AIRBUS", familleavis_lib: "Procédures collectives", typeavis_lib: "Redressement judiciaire" };
+  const up = makeMockFetch({ bodaccRecords: [old] });
+  const down = async (url) => {
+    if (/recherche-entreprises|bodacc/.test(String(url))) throw new Error("register is down");
+    return up(url);
+  };
+  try {
+    for (const [name, first] of [["up", up], ["down", down]]) {
+      const statePath = join(dir, `${name}.json`);
+      await watchCompany({ identifier: "383474814", statePath, fetchImpl: first });
+      const during = await checkWatchChanges({ statePath, fetchImpl: down });
+      const back = await checkWatchChanges({ statePath, fetchImpl: up });
+      assert.deepEqual([...during.new_events, ...back.new_events], [], `first day ${name}`);
+      assert.ok(during.errors.some((e) => /down/.test(e.error)), "the silent source is named");
+      assert.deepEqual(back.errors, []);
+      const fresh = { ...old, id: "BOD-2026", dateparution: "2026-12-24" };
+      const real = await checkWatchChanges({ statePath, fetchImpl: makeMockFetch({ bodaccRecords: [old, fresh] }) });
+      assert.deepEqual(real.new_events.map((e) => e.record?.id), ["BOD-2026"]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("MCP JSON-RPC protocol handles initialize, tools/list, tools/call, and errors", async () => {
   const init = await handleJsonRpc({
     jsonrpc: "2.0",
