@@ -1,5 +1,7 @@
 # CompanyGraph EU
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-stephanet88-companygraph-eu-f3f4f8ca/badge.svg)](https://www.tensorblock.co/mcp/servers/github-stephanet88-companygraph-eu-f3f4f8ca)
+
 [![CompanyGraph EU MCP server](https://glama.ai/mcp/servers/stephanet88/companygraph-eu/badges/score.svg)](https://glama.ai/mcp/servers/stephanet88/companygraph-eu)
 
 Zero-dependency **European Company Registries (France, Norway, Finland, Czech Republic), BODACC Insolvency, EU27 VIES VAT & GLEIF LEI** CLI and **Model Context Protocol (MCP)** server with deterministic SHA-256 provenance hashes and local change-watch diffing.
